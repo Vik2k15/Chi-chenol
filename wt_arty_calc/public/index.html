@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>WT Fire-Control · Calculadora de Artillería</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">⊕</span>
+      <div>
+        <h1>WT Fire-Control</h1>
+        <p class="subtitle">Artillería &amp; Morteros · Todos los mapas vía <code>127.0.0.1:8111</code></p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="status-box" id="statusBox" data-state="offline">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="statusText">Conectando a War Thunder…</span>
+      </div>
+
+      <div class="mode-group" role="group" aria-label="Modo de origen">
+        <button type="button" class="btn btn-sm active" id="btnModeLive">En vivo (8111)</button>
+        <button type="button" class="btn btn-sm" id="btnModeDemo">Modo Demo</button>
+      </div>
+
+      <select id="demoMapSelect" class="select-compact hidden" aria-label="Mapa de demostración">
+        <option value="carpathians">Cárpatos (Colinas)</option>
+        <option value="poland">Polonia (Mixto)</option>
+        <option value="fulda">Fulda (Largo)</option>
+        <option value="tunisia">Túnez (Cañón)</option>
+      </select>
+
+      <button type="button" class="btn btn-sm hidden" id="btnDemoPing" title="Simular puntero amarillo de escuadrón">
+        Simular ping escuadrón
+      </button>
+
+      <button type="button" class="btn btn-sm" id="btnOpenInspector">Inspector 8111</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Columna Izquierda: Mapa táctico + Perfil lateral de trayectoria -->
+    <section class="stage-col">
+      <div class="readout-strip" aria-live="polite">
+        <div class="readout-card primary">
+          <span class="readout-label">MIRA EN JUEGO (ARCO BAJO)</span>
+          <strong class="readout-value" id="outSight">-- m</strong>
+          <span class="readout-sub" id="outSightDelta">Hacé clic en el mapa o en un scouteado</span>
+        </div>
+        <div class="readout-card">
+          <span class="readout-label">AZIMUT / BRÚJULA</span>
+          <strong class="readout-value" id="outAzimuth">--°</strong>
+          <span class="readout-sub" id="outBearingRel">Rumbo relativo: --</span>
+        </div>
+        <div class="readout-card">
+          <span class="readout-label">DISTANCIA / DESNIVEL</span>
+          <strong class="readout-value" id="outDist">-- m</strong>
+          <span class="readout-sub" id="outDeltaZ">Δz: 0 m</span>
+        </div>
+        <div class="readout-card">
+          <span class="readout-label">VUELO / ELEVACIÓN</span>
+          <strong class="readout-value" id="outFlight">-- s</strong>
+          <span class="readout-sub" id="outElev">Ángulo: --° · Apogeo: -- m</span>
+        </div>
+        <div class="readout-card accent-high" id="cardHighArc">
+          <span class="readout-label">ARCO ALTO (&gt;45°)</span>
+          <strong class="readout-value" id="outHighArc">N/D</strong>
+          <span class="readout-sub" id="outHighArcSub">Requiere cañón &gt;45° (ej. Sturmtiger)</span>
+        </div>
+      </div>
+
+      <div class="map-toolbar">
+        <div class="toolbar-left">
+          <span class="meta-tag" id="mapSizeLabel">Mapa: -- × -- m</span>
+          <button type="button" class="btn btn-xs" id="btnPointerMode" data-mode="target">
+            Puntero: Blanco
+          </button>
+          <button type="button" class="btn btn-xs" id="btnResetOrigin" title="Volver origen a tu posición real en War Thunder">
+            Origen: Mi tanque
+          </button>
+          <button type="button" class="btn btn-xs" id="btnClearTarget">Limpiar</button>
+          <input type="text" id="inpGridJump" class="grid-jump-input" placeholder="Cuadrante ej: D5" maxlength="4" aria-label="Marcar cuadrante de grilla">
+        </div>
+        <div class="toolbar-right">
+          <button type="button" class="btn btn-xs" id="btnFitTanks" title="Encuadrar zona jugable de tanques">Zona tanques</button>
+          <button type="button" class="btn btn-xs" id="btnCenterMe" title="Centrar vista en tu tanque">Centrar</button>
+          <button type="button" class="btn btn-xs" id="btnZoomOut" aria-label="Alejar mapa">−</button>
+          <button type="button" class="btn btn-xs" id="btnZoomReset">100%</button>
+          <button type="button" class="btn btn-xs" id="btnZoomIn" aria-label="Acercar mapa">+</button>
+        </div>
+      </div>
+
+      <div class="map-frame">
+        <canvas id="mapCanvas" width="760" height="760" aria-label="Mapa táctico de War Thunder"></canvas>
+        <div class="map-hint" id="mapHint">
+          Clic izq: marcar blanco · Arrastrar izq: mover mapa · Rueda: zoom al cursor · Clic der: origen A→B
+        </div>
+      </div>
+
+      <section class="profile-panel">
+        <div class="panel-header">
+          <h2>Perfil de terreno y trayectoria</h2>
+          <span class="terrain-badge" id="terrainStatus">Terreno manual (sin heightmap)</span>
+        </div>
+        <canvas id="profileCanvas" width="760" height="190" aria-label="Corte lateral del terreno y parábola del disparo"></canvas>
+      </section>
+    </section>
+
+    <!-- Columna Derecha: Vehículo, Terreno, Enemigos scouteados y Aliados -->
+    <aside class="control-col scroller">
+      <section class="card">
+        <div class="panel-header">
+          <h2>Vehículo de caída alta</h2>
+          <span class="detected-tag" id="detectedTag">Manual</span>
+        </div>
+
+        <label class="field-label" for="vehicleSelect">Preset balístico</label>
+        <select id="vehicleSelect" class="select-full"></select>
+        <p class="vehicle-notes" id="vehicleNotes"></p>
+
+        <div class="check-row">
+          <label class="check-label" for="chkAutoVehicle">
+            <input type="checkbox" id="chkAutoVehicle" class="visually-hidden-fallback" checked>
+            <span>Autodetectar vehículo desde War Thunder</span>
+          </label>
+        </div>
+
+        <details class="sub-details">
+          <summary>Calibración fina / Parámetros Custom</summary>
+          <div class="calib-grid">
+            <label>
+              Vel. inicial v0 (m/s)
+              <input type="number" id="inpV0" step="1" min="15" max="1200">
+            </label>
+            <label>
+              Vel. cohete final (m/s)
+              <input type="number" id="inpVBurn" step="1" min="15" max="1200">
+            </label>
+            <label>
+              Empuje cohete (s)
+              <input type="number" id="inpBurnTime" step="0.05" min="0" max="5">
+            </label>
+            <label>
+              Elev. máx (°)
+              <input type="number" id="inpMaxElev" step="1" min="5" max="88">
+            </label>
+            <label>
+              Escala velocidad (<span id="valVelScale">1.00</span>x)
+              <input type="range" id="rngVelScale" min="0.80" max="1.20" step="0.01" value="1">
+            </label>
+            <label>
+              Escala arrastre (<span id="valDragScale">1.00</span>x)
+              <input type="range" id="rngDragScale" min="0.50" max="1.60" step="0.02" value="1">
+            </label>
+          </div>
+          <button type="button" class="btn btn-xs" id="btnResetCalib">Restaurar preset</button>
+        </details>
+      </section>
+
+      <section class="card">
+        <div class="panel-header">
+          <h2>Estudio de terreno (Δz y lomas)</h2>
+        </div>
+
+        <label class="field-label" for="heightmapSelect">Heightmap cargado (<code>./heightmaps/</code>)</label>
+        <div class="inline-row">
+          <select id="heightmapSelect" class="select-full">
+            <option value="">Ninguno (usar desnivel manual / Demo)</option>
+          </select>
+          <button type="button" class="btn btn-xs" id="btnReloadHm" title="Recargar carpeta heightmaps">↻</button>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="rngDeltaZ">Desnivel blanco (Δz)</label>
+            <strong id="valDeltaZ">0 m</strong>
+          </div>
+          <input type="range" id="rngDeltaZ" min="-120" max="120" step="1" value="0">
+          <div class="quick-btns">
+            <button type="button" class="btn btn-xs" data-dz="-30">-30 m</button>
+            <button type="button" class="btn btn-xs" data-dz="-10">-10 m</button>
+            <button type="button" class="btn btn-xs" data-dz="0">0 m</button>
+            <button type="button" class="btn btn-xs" data-dz="10">+10 m</button>
+            <button type="button" class="btn btn-xs" data-dz="30">+30 m</button>
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="rngRidgeH">Loma / obstáculo intermedio</label>
+            <strong id="valRidgeH">0 m</strong>
+          </div>
+          <input type="range" id="rngRidgeH" min="0" max="90" step="2" value="0">
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="rngRidgePos">Posición de la loma en la línea</label>
+            <strong id="valRidgePos">50%</strong>
+          </div>
+          <input type="range" id="rngRidgePos" min="15" max="85" step="5" value="50">
+        </div>
+
+        <details class="sub-details">
+          <summary>Guardar cota/punto de referencia en este mapa</summary>
+          <div class="note-form">
+            <input type="text" id="inpNoteLabel" placeholder="Ej: Castillo +45m" maxlength="40">
+            <input type="number" id="inpNoteZ" placeholder="Z (m)" value="0" step="1">
+            <button type="button" class="btn btn-xs" id="btnSaveNote">Guardar en blanco</button>
+          </div>
+          <ul class="compact-list" id="notesList"></ul>
+        </details>
+      </section>
+
+      <section class="card">
+        <div class="panel-header">
+          <h2>Enemigos scouteados y pings</h2>
+          <span class="count-box" id="enemyCount">0</span>
+        </div>
+
+        <div class="check-row">
+          <label class="check-label" for="chkAutoPing">
+            <input type="checkbox" id="chkAutoPing" class="visually-hidden-fallback" checked>
+            <span>Auto-fijar pings de mapa / puntero escuadrón</span>
+          </label>
+          <label class="check-label" for="chkShowAllies">
+            <input type="checkbox" id="chkShowAllies" class="visually-hidden-fallback" checked>
+            <span>Mostrar aliados y escuadrón (<span id="allyCount">0</span>)</span>
+          </label>
+          <label class="check-label" for="chkRangeRings">
+            <input type="checkbox" id="chkRangeRings" class="visually-hidden-fallback" checked>
+            <span>Anillos de distancia y alcance máximo</span>
+          </label>
+        </div>
+
+        <ul class="target-list" id="enemyList">
+          <li class="empty-item">Sin enemigos scouteados visibles en el minimapa.</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Diálogo nativo con light-dismiss (closedby="any" + fallback JS en app.ts) -->
+  <dialog id="inspectorDialog" closedby="any" aria-labelledby="inspectorTitle">
+    <form method="dialog" class="dialog-box">
+      <div class="dialog-head">
+        <h2 id="inspectorTitle">Inspector en vivo · 127.0.0.1:8111</h2>
+        <button type="submit" class="btn btn-xs" aria-label="Cerrar inspector">Cerrar (Esc)</button>
+      </div>
+      <p class="dialog-info">
+        Usá esto en una partida o personalizada mientras tirás un <strong>ping de mapa</strong> o un
+        <strong>puntero amarillo de escuadrón</strong> para ver exactamente qué objetos emite War Thunder en
+        <code>/map_obj.json</code>.
+      </p>
+      <div class="inline-row">
+        <button type="button" class="btn btn-sm" id="btnRefreshRaw">Refrescar JSON ahora</button>
+        <span class="meta-tag" id="rawSigLabel">Firma mapa: --</span>
+      </div>
+      <pre id="rawJsonOutput" class="raw-pre scroller">Cargando…</pre>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.ts"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "wt-arty-calc",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Calculadora de artillería y balística en TypeScript puro (Node 26 nativo, cero dependencias) para War Thunder.",
+  "scripts": {
+    "start": "node server.ts",
+    "test": "node --test test_arty.ts"
+  }
+}

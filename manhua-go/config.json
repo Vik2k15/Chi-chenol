@@ -1,0 +1,12 @@
+{
+  "target_lang": "es",
+  "source_lang": "zh-CN",
+  "translation_provider": "auto",
+  "gemini_model": "gemini-2.5-flash",
+  "min_confidence": 0.45,
+  "output_format": "jpg",
+  "output_quality": 92,
+  "uppercase_text": true,
+  "tile_height": 1400,
+  "tile_overlap": 220
+}

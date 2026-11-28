@@ -1,0 +1,10 @@
+.env
+.env.local
+node_modules/
+*.exe
+manhua-go/.toolchain/
+manhua-go/ocr/
+manhua-go/cache/
+manhua-go/entrada/
+manhua-go/salida/
+wt_arty_calc/heightmaps/custom_notes.json
